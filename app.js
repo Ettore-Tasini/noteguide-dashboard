@@ -99,7 +99,8 @@ function datiEsempio() {
     const settimana = [0.9, 1, 1, 1.05, 1.1, 1.25, 1.2][d.getUTCDay()];
     const download = Math.round(18 * crescita * settimana * (0.8 + caso() * 0.4));
     appGiorni.push({ giorno: isoGiorno(d), download, sessioni: Math.round(download * 6.5 * (0.85 + caso() * 0.3)),
-      dispositivi: Math.round(120 * crescita + caso() * 25), ricavi: +(download * 0.21 * (0.6 + caso() * 0.8)).toFixed(2) });
+      dispositivi: Math.round(120 * crescita + caso() * 25), ricavi: +(download * 0.21 * (0.6 + caso() * 0.8)).toFixed(2),
+      durata: Math.round(120 * crescita * 60 * (6 + caso() * 6)) });
   }
   const fonti = [['TikTok', 410], ['Instagram', 260], ['Ricerca App Store', 220], ['YouTube', 90], ['Altro', 60]]
     .map(([fonte, download]) => ({ fonte, download }));
@@ -344,7 +345,7 @@ async function datiVeri(sb) {
   const fonti = new Map();
   const campagne = new Map();
   const paesi = new Map();
-  const nomiMetriche = { download: 'download', sessioni: 'sessioni', dispositivi: 'dispositivi', ricavi_usd: 'ricavi' };
+  const nomiMetriche = { download: 'download', sessioni: 'sessioni', dispositivi: 'dispositivi', ricavi_usd: 'ricavi', durata_sessioni_s: 'durata' };
   for (const m of metriche) {
     for (const [prefisso, mappa] of [['fonte:', fonti], ['campagna:', campagne], ['paese:', paesi]]) {
       if (m.metrica === 'download' && m.dimensione.startsWith(prefisso)) {
@@ -353,7 +354,7 @@ async function datiVeri(sb) {
       }
     }
     if (m.dimensione) continue;
-    const g = perGiorno.get(m.giorno) || { giorno: m.giorno, download: 0, sessioni: 0, dispositivi: 0, ricavi: 0 };
+    const g = perGiorno.get(m.giorno) || { giorno: m.giorno, download: 0, sessioni: 0, dispositivi: 0, ricavi: 0, durata: 0 };
     if (nomiMetriche[m.metrica]) g[nomiMetriche[m.metrica]] += Number(m.valore);
     perGiorno.set(m.giorno, g);
   }
@@ -860,6 +861,8 @@ function paginaApp(d) {
     ${titoloSezione("Uso dell'app")}
     <div class="schede-corte">
     ${graficoCorto('attivi', 'Utenti attivi', 'Dispositivi che aprono l\'app, per giorno', ultimo ? numero(ultimo.dispositivi) : '–')}
+    ${graficoCorto('minuti', 'Minuti per utente attivo', 'Tempo nell\'app diviso utenti attivi, per giorno', ultimo && ultimo.dispositivi ? minutiPerUtente(ultimo) : '–', 'Apple dà i numeri dopo circa 2 giorni', '',
+      'Il tempo totale delle sessioni del giorno diviso i dispositivi che hanno aperto l\'app. Lo dà Apple, solo per chi condivide i dati con gli sviluppatori: è una media, non il tempo di ogni persona.')}
     ${graficoCorto('tasti', 'I tasti dell\'app', 'Verifica, Suggerimento, Domanda', numero(tasti), `Le volte che si sceglie una voce${d.tasti.length ? `, dal ${giorno(d.tasti[0].giorno)}` : ''}. Il tutorial non conta`)}
     ${graficoCorto('chiusure', 'Chiusure improvvise', 'A schermo, ultimi 7 giorni', numero(aSchermo), 'Per giorno, quelle a schermo: la persona la stava usando', '',
       "A schermo: è morta mentre la si usava, sono quelle che contano. In sottofondo: di solito l'ha chiusa il sistema. Non si sa: le scatole nere di prima del 23/11. Quando quelle a schermo crescono arriva un avviso.")}
@@ -932,8 +935,16 @@ function disegnaApp(d) {
   colonne(document.getElementById('g-fonti'), d.app.fonti.map((f) => f.fonte), d.app.fonti.map((f) => f.download), colore, numero, true);
   tabelle.download = () => tabella([['Giorno'], ['Download', 1]], g.map((x) => [giorno(x.giorno), fmtIntero.format(x.download)]));
   tabelle.attivi = () => tabella([['Giorno'], ['Utenti attivi', 1]], g.map((x) => [giorno(x.giorno), fmtIntero.format(x.dispositivi)]));
+  const conMinuti = g.filter((x) => x.dispositivi > 0 && x.durata > 0);
+  linee(document.getElementById('g-minuti'), [{ nome: 'Minuti per utente attivo', colore, punti: conMinuti.map((x) => [x.giorno, +(x.durata / x.dispositivi / 60).toFixed(1)]) }]);
+  tabelle.minuti = () => tabella([['Giorno'], ['Utenti attivi', 1], ['Ore nell\'app', 1], ['Minuti per utente', 1]],
+    conMinuti.map((x) => [giorno(x.giorno), fmtIntero.format(x.dispositivi), fmtIntero.format(Math.round(x.durata / 3600)), minutiPerUtente(x)]));
   tabelle.ricavi = () => tabella([['Settimana dal'], ['Ricavi', 1]], [...settimane].map(([k, v]) => [giorno(k), dollari(v)]));
   tabelle.fonti = () => tabella([['Fonte'], ['Download', 1]], d.app.fonti.map((f) => [esc(f.fonte), fmtIntero.format(f.download)]));
+}
+
+function minutiPerUtente(x) {
+  return `${(x.durata / x.dispositivi / 60).toLocaleString('it-IT', { maximumFractionDigits: 1 })} min`;
 }
 
 function conPunteggi(post) {
