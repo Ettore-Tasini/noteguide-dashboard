@@ -133,6 +133,9 @@ function datiEsempio() {
   return {
     esempio: true,
     aggiornato: new Date(ora),
+    uso: [6, 5, 4, 3, 2, 1, 0].flatMap((i) => Array.from({ length: 24 }, (_, n) => ({ giorno: isoGiorno(giorniFa(i)),
+      dispositivo: (n * 7919 + 104729).toString(16).padStart(8, '0').repeat(4), apparecchio: n % 4 ? 'ipad' : 'iphone', dove: 'app',
+      secondi: Math.round(30 + caso() ** 3 * 3600), sessioni: 1 + Math.floor(caso() * 5) })).filter(() => caso() > 0.3)),
     app: { giorni: appGiorni, fonti, paesi, imbuto },
     tasti: [3, 2, 1].flatMap((i) => [['verifica', 40], ['suggerimento', 12], ['domanda', 7]]
       .map(([tasto, n]) => ({ giorno: isoGiorno(giorniFa(i)), tasto, quanti: Math.round(n * (0.7 + caso() * 0.6)) }))),
@@ -287,6 +290,9 @@ async function tutte(domanda) {
 }
 
 async function datiVeri(sb) {
+  // Il tempo d'uso per dispositivo si legge a parte: se la tabella non c'è ancora, il resto si vede lo stesso.
+  const usoInArrivo = tutte(() => sb.from('sessioni_app').select('giorno,dispositivo,apparecchio,dove,secondi,sessioni', { count: 'exact' })
+    .gte('giorno', isoGiorno(giorniFa(60))).order('giorno').order('dispositivo')).then((r) => r.data || [], () => []);
   const problemiInArrivo = leggiProblemi(sb);
   const da = isoGiorno(giorniFa(90));
   const conta = { count: 'exact' };
@@ -366,7 +372,9 @@ async function datiVeri(sb) {
   const post = pubblicazioni.map((p) => ({ piattaforma: p.piattaforma, data: p.pubblicata_alle.slice(0, 10), url: p.url,
     titolo: p.video?.titolo || p.didascalia?.slice(0, 70) || 'Video senza titolo', vis: ultimaVista.get(p.id) ?? null })).filter((p) => p.vis != null);
 
+  const uso = await usoInArrivo;
   return {
+    uso,
     ...await problemiInArrivo,
     esempio: false,
     aggiornato: new Date(),
@@ -831,6 +839,8 @@ function paginaApp(d) {
   const st = stimaSocial(d);
   const totConosciuto = d.conosciuto.reduce((s, x) => s + x.quanti, 0);
   const daIg = d.conosciuto.filter((x) => x.voce === 'instagram').reduce((s, x) => s + x.quanti, 0);
+  const usoGiorniApp = usoPerGiorno(d.uso || []);
+  const usoOggi = [...usoGiorniApp].reverse().find((x) => x.giorno < isoGiorno(new Date())) || usoGiorniApp.at(-1);  // l'ultimo giorno intero
   const aSchermo = d.chiusure.filter((x) => x.stato === 'a_schermo' && x.giorno >= isoGiorno(giorniFa(7))).reduce((s, x) => s + x.quanti, 0);
   const tasti = d.tasti.reduce((s, x) => s + x.quanti, 0);
   const paese = d.app.paesi[0];
@@ -863,6 +873,8 @@ function paginaApp(d) {
     ${graficoCorto('attivi', 'Utenti attivi', 'Dispositivi che aprono l\'app, per giorno', ultimo ? numero(ultimo.dispositivi) : '–')}
     ${graficoCorto('minuti', 'Minuti per utente attivo', 'Tempo nell\'app diviso utenti attivi, per giorno', ultimo && ultimo.dispositivi ? minutiPerUtente(ultimo) : '–', 'Apple dà i numeri dopo circa 2 giorni', '',
       'Il tempo totale delle sessioni del giorno diviso i dispositivi che hanno aperto l\'app. Lo dà Apple, solo per chi condivide i dati con gli sviluppatori: è una media, non il tempo di ogni persona.')}
+    ${graficoCorto('uso', 'Tempo d\'uso per utente', 'Mediana al giorno, contata dall\'app', usoOggi ? minuti(usoOggi.mediana) : '–', usoOggi ? `${giorno(usoOggi.giorno)}: ${fmtIntero.format(usoOggi.utenti)} dispositivi, media ${minuti(usoOggi.media)}` : 'Ancora nessun dato', schedaUso(d.uso || []),
+      'Lo conta l\'app dal 30/11: i secondi con l\'app davanti e un tocco negli ultimi 5 minuti, per ogni dispositivo. La mediana è il tempo dell\'utente di mezzo: metà usa l\'app di più, metà di meno. Ogni utente è un codice a caso del dispositivo, senza nome. Con «Tabella» si vede giorno per giorno; sotto, ogni dispositivo.')}
     ${graficoCorto('tasti', 'I tasti dell\'app', 'Verifica, Suggerimento, Domanda', numero(tasti), `Le volte che si sceglie una voce${d.tasti.length ? `, dal ${giorno(d.tasti[0].giorno)}` : ''}. Il tutorial non conta`)}
     ${graficoCorto('chiusure', 'Chiusure improvvise', 'A schermo, ultimi 7 giorni', numero(aSchermo), 'Per giorno, quelle a schermo: la persona la stava usando', '',
       "A schermo: è morta mentre la si usava, sono quelle che contano. In sottofondo: di solito l'ha chiusa il sistema. Non si sa: le scatole nere di prima del 23/11. Quando quelle a schermo crescono arriva un avviso.")}
@@ -937,10 +949,50 @@ function disegnaApp(d) {
   tabelle.attivi = () => tabella([['Giorno'], ['Utenti attivi', 1]], g.map((x) => [giorno(x.giorno), fmtIntero.format(x.dispositivi)]));
   const conMinuti = g.filter((x) => x.dispositivi > 0 && x.durata > 0);
   linee(document.getElementById('g-minuti'), [{ nome: 'Minuti per utente attivo', colore, punti: conMinuti.map((x) => [x.giorno, +(x.durata / x.dispositivi / 60).toFixed(1)]) }]);
+  const usoGiorni = usoPerGiorno(d.uso || []);
+  linee(document.getElementById('g-uso'), [{ nome: 'Mediana (minuti)', colore, punti: usoGiorni.map((x) => [x.giorno, +(x.mediana / 60).toFixed(1)]) },
+    { nome: 'Media (minuti)', colore: css('inchiostro-chiaro') || '#999', punti: usoGiorni.map((x) => [x.giorno, +(x.media / 60).toFixed(1)]) }]);
+  tabelle.uso = () => tabella([['Giorno'], ['Dispositivi', 1], ['Mediana', 1], ['Media', 1], ['Sessioni', 1]],
+    [...usoGiorni].reverse().map((x) => [giorno(x.giorno), fmtIntero.format(x.utenti), minuti(x.mediana), minuti(x.media), fmtIntero.format(x.sessioni)]));
   tabelle.minuti = () => tabella([['Giorno'], ['Utenti attivi', 1], ['Ore nell\'app', 1], ['Minuti per utente', 1]],
     conMinuti.map((x) => [giorno(x.giorno), fmtIntero.format(x.dispositivi), fmtIntero.format(Math.round(x.durata / 3600)), minutiPerUtente(x)]));
   tabelle.ricavi = () => tabella([['Settimana dal'], ['Ricavi', 1]], [...settimane].map(([k, v]) => [giorno(k), dollari(v)]));
   tabelle.fonti = () => tabella([['Fonte'], ['Download', 1]], d.app.fonti.map((f) => [esc(f.fonte), fmtIntero.format(f.download)]));
+}
+
+// Il tempo d'uso contato dall'app (sessioni_app): per giorno, quanti dispositivi, mediana e media dei secondi.
+const minuti = (secondi) => `${(secondi / 60).toLocaleString('it-IT', { maximumFractionDigits: 1 })} min`;
+function usoPerGiorno(uso) {
+  const per = new Map();
+  for (const r of uso) (per.get(r.giorno) || per.set(r.giorno, []).get(r.giorno)).push(r);
+  return [...per].sort(([a], [b]) => (a < b ? -1 : 1)).map(([g, righe]) => {
+    const secondi = righe.map((r) => Number(r.secondi));
+    return { giorno: g, utenti: righe.length, mediana: mediana(secondi), media: secondi.reduce((s, x) => s + x, 0) / righe.length,
+      sessioni: righe.reduce((s, r) => s + Number(r.sessioni), 0), secondi };
+  });
+}
+const FASCE_USO = [['meno di 1 min', 0, 60], ['1-5 min', 60, 300], ['5-15 min', 300, 900], ['15-60 min', 900, 3600], ['più di 1 ora', 3600, Infinity]];
+// Dentro la scheda: come si distribuiscono gli utenti dell'ultimo giorno intero, e ogni dispositivo degli ultimi 7 giorni.
+function schedaUso(uso) {
+  const giorni = usoPerGiorno(uso);
+  if (!giorni.length) return '<p class="vuoto">Ancora nessun dato: l\'app conta il tempo dal 30/11.</p>';
+  const oggi = isoGiorno(new Date());
+  const intero = [...giorni].reverse().find((g) => g.giorno < oggi) || giorni.at(-1);
+  const pct = (n, su) => (su ? `${Math.round((n / su) * 100)}%` : '–');
+  const fasce = FASCE_USO.map(([nome, da, a]) => [nome, intero.secondi.filter((x) => x >= da && x < a).length]);
+  const da7 = isoGiorno(giorniFa(7));
+  const per = new Map();
+  for (const r of uso.filter((x) => x.giorno >= da7)) {
+    const u = per.get(r.dispositivo) || per.set(r.dispositivo, { codice: r.dispositivo, apparecchio: r.apparecchio, giorni: 0, secondi: 0, sessioni: 0 }).get(r.dispositivo);
+    u.giorni += 1; u.secondi += Number(r.secondi); u.sessioni += Number(r.sessioni);
+  }
+  const utenti = [...per.values()].sort((a, b) => b.secondi - a.secondi);
+  return `<p class="sotto">Come si dividono i ${fmtIntero.format(intero.utenti)} dispositivi del ${giorno(intero.giorno)}:</p>`
+    + tabella([['Tempo nel giorno'], ['Dispositivi', 1], ['Quota', 1]], fasce.map(([nome, n]) => [nome, fmtIntero.format(n), pct(n, intero.utenti)]))
+    + `<details class="spiega"><summary>Ogni dispositivo, ultimi 7 giorni (${fmtIntero.format(utenti.length)})</summary>`
+    + tabella([['Dispositivo'], ['Apparecchio'], ['Giorni', 1], ['Sessioni', 1], ['Tempo', 1], ['Al giorno', 1]],
+      utenti.slice(0, 300).map((u) => [esc(u.codice.slice(0, 6)), esc(u.apparecchio || '–'), u.giorni, fmtIntero.format(u.sessioni), minuti(u.secondi), minuti(u.secondi / u.giorni)]))
+    + `${utenti.length > 300 ? '<p class="sotto">Si vedono i primi 300 per tempo.</p>' : ''}</details>`;
 }
 
 function minutiPerUtente(x) {
