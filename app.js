@@ -301,10 +301,11 @@ async function datiVeri(sb) {
       .order('giorno').order('store').order('metrica').order('dimensione')),
     tutte(() => sb.from('metriche_account').select('giorno,piattaforma,valore', conta).eq('metrica', 'follower').gte('giorno', da)
       .order('giorno').order('piattaforma')),
-    tutte(() => sb.from('pubblicazioni').select('id,piattaforma,url,pubblicata_alle,didascalia,video(titolo)', conta)
-      .eq('stato', 'pubblicata').gte('pubblicata_alle', da).order('pubblicata_alle').order('id')),
-    tutte(() => sb.from('metriche_post').select('pubblicazione_id,rilevate_alle,visualizzazioni', conta).gte('rilevate_alle', da)
-      .order('rilevate_alle').order('pubblicazione_id')),
+    // Ettore, 3/12: la pagina ci metteva troppo ad aprirsi. Delle letture dei post serve solo l'ultima di ogni post:
+    // prima si leggevano tutte (23.316 righe, 24 pagine una dopo l'altra), ora viene solo l'ultima, insieme al post.
+    tutte(() => sb.from('pubblicazioni').select('id,piattaforma,url,pubblicata_alle,didascalia,video(titolo),metriche_post(visualizzazioni)', conta)
+      .eq('stato', 'pubblicata').gte('pubblicata_alle', da).order('pubblicata_alle').order('id')
+      .order('rilevate_alle', { referencedTable: 'metriche_post', ascending: false }).limit(1, { referencedTable: 'metriche_post' })),
     sb.from('avvisi').select('*').is('risolto_alle', null).order('alle', { ascending: false }).limit(60),
     sb.from('decisioni').select('*').not('agente', 'in', '(capo,scout)').order('alle', { ascending: false }).limit(100),
     sb.from('pc').select('*').order('ultimo_battito', { ascending: false }),
@@ -345,7 +346,7 @@ async function datiVeri(sb) {
   ]);
   const errore = risposte.find((r) => r.error);
   if (errore) throw new Error(errore.error.message);
-  const [metriche, account, pubblicazioni, metrichePost, avvisi, decisioni, pc, interruttori, inCoda, tasti, richieste, strategie, esperimenti, lezioni, commenti, video, profiloIg, inCorso, turniAperti, domande, quaderno, fila, conosciuto, aperture, capo, scout, chiusure, credito, catenaGiorni, catenaRichieste, downloadTutti] = risposte.map((r) => r.data);
+  const [metriche, account, pubblicazioni, avvisi, decisioni, pc, interruttori, inCoda, tasti, richieste, strategie, esperimenti, lezioni, commenti, video, profiloIg, inCorso, turniAperti, domande, quaderno, fila, conosciuto, aperture, capo, scout, chiusure, credito, catenaGiorni, catenaRichieste, downloadTutti] = risposte.map((r) => r.data);
 
   const perGiorno = new Map();
   const fonti = new Map();
@@ -368,7 +369,10 @@ async function datiVeri(sb) {
   for (const a of account) (follower[a.piattaforma] ||= []).push([a.giorno, Number(a.valore)]);
   const ultimaVista = new Map();
   const imbuto = imbutoDai(metriche, profiloIg);
-  for (const m of metrichePost) ultimaVista.set(m.pubblicazione_id, Number(m.visualizzazioni));
+  for (const p of pubblicazioni) {
+    const ultima = p.metriche_post?.[0];
+    if (ultima) ultimaVista.set(p.id, Number(ultima.visualizzazioni));
+  }
   const post = pubblicazioni.map((p) => ({ piattaforma: p.piattaforma, data: p.pubblicata_alle.slice(0, 10), url: p.url,
     titolo: p.video?.titolo || p.didascalia?.slice(0, 70) || 'Video senza titolo', vis: ultimaVista.get(p.id) ?? null })).filter((p) => p.vis != null);
 
