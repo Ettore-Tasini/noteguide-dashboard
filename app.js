@@ -8,7 +8,7 @@ const SEZIONI = [
   { id: 'oggi', nome: 'Oggi', icona: '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>', pagine: [['oggi', 'Oggi']] },
   { id: 'video', nome: 'Video', icona: '<rect x="5.5" y="3" width="13" height="18" rx="2.5"/><path d="M10.5 9.2v5.6l4.6-2.8z"/>',
     pagine: [['uscite', 'In uscita'], ['fatti', 'Da far uscire'], ['risultati', 'Come sono andati']] },
-  { id: 'numeri', nome: 'Numeri', icona: '<path d="M3.5 20h17M6.5 20v-7M12 20V5M17.5 20v-10"/>', pagine: [['app', 'App'], ['social', 'Social']] },
+  { id: 'numeri', nome: 'Numeri', icona: '<path d="M3.5 20h17M6.5 20v-7M12 20V5M17.5 20v-10"/>', pagine: [['app', 'App'], ['utenti', 'Utenti'], ['social', 'Social']] },
   { id: 'direttore', nome: 'Direttore', icona: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20.5c.8-4.2 3.5-6.3 7-6.3s6.2 2.1 7 6.3"/>',
     pagine: [['resoconti', 'Resoconti'], ['esperimenti', 'Esperimenti'], ['decisioni', 'Decisioni']] },
   { id: 'ai', nome: 'AI', icona: '<path d="M11 3.5l1.8 4.7 4.7 1.8-4.7 1.8L11 16.5l-1.8-4.7L4.5 10l4.7-1.8z"/><path d="M18 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
@@ -133,8 +133,9 @@ function datiEsempio() {
   return {
     esempio: true,
     aggiornato: new Date(ora),
-    uso: [6, 5, 4, 3, 2, 1, 0].flatMap((i) => Array.from({ length: 24 }, (_, n) => ({ giorno: isoGiorno(giorniFa(i)),
-      dispositivo: (n * 7919 + 104729).toString(16).padStart(8, '0').repeat(4), apparecchio: n % 4 ? 'ipad' : 'iphone', dove: 'app',
+    uso: [8, 7, 6, 5, 4, 3, 2, 1, 0].flatMap((i) => Array.from({ length: 40 }, (_, n) => ({ giorno: isoGiorno(giorniFa(i)),
+      dispositivo: (n * 7919 + 104729).toString(16).padStart(8, '0').repeat(4),
+      apparecchio: ['ipad', 'ipad', 'iphone', 'android-tablet', 'ipad', 'computer', 'android-telefono'][n % 7], dove: 'app',
       secondi: Math.round(30 + caso() ** 3 * 3600), sessioni: 1 + Math.floor(caso() * 5) })).filter(() => caso() > 0.3)),
     app: { giorni: appGiorni, fonti, paesi, imbuto },
     tasti: [3, 2, 1].flatMap((i) => [['verifica', 40], ['suggerimento', 12], ['domanda', 7]]
@@ -203,6 +204,12 @@ function datiEsempio() {
       { alle: new Date(ora - 5 * 3600000).toISOString(), livello: 'attenzione', fonte: 'instagram', messaggio: 'La chiave scade fra 6 giorni: il rinnovo automatico non è riuscito.' },
     ],
     decisioni: [
+      { alle: new Date(ora - 20 * 60000).toISOString(), agente: 'programmatore', decisione: '«NoteGuide-scuolaquattrocinque» su Instagram: dalle 08/12 12:30 alle 08/12 07:30, esce appena pronto',
+        motivo: 'È fra i video che escono appena pronti.', dati: {} },
+      { alle: new Date(ora - 30 * 60000).toISOString(), agente: 'programmatore', decisione: 'Su Instagram escono appena pronti: noteguide-bivioamicaradicedue, noteguide-scuolasette, noteguide-scuoladodicidue',
+        motivo: 'Parte 2 di una storia che corre: chi commenta la aspetta', dati: { appena_pronto: ['noteguide-bivioamicaradicedue', 'noteguide-scuolasette', 'noteguide-scuoladodicidue'] } },
+      { alle: new Date(ora - 35 * 60000).toISOString(), agente: 'direttore', decisione: 'Giro del Direttore del 08/12 09:37: che cosa ha deciso',
+        motivo: '- **Una storia della notte corre:** 15.904 visualizzazioni in 3 ore; le altre sono sotto 8.000.\n- **Ho chiesto la Parte 2:** esce appena pronta.\n- **La prova 101 resta aperta.**', dati: {} },
       { alle: new Date(ora - 40 * 60000).toISOString(), agente: 'direttore', decisione: 'Due reel di stasera spostati a domani.', motivo: 'Oggi su Instagram ne sono già usciti quattro: gli ultimi della giornata prendono meno visualizzazioni.' },
       { alle: new Date(ora - 2 * 3600000).toISOString(), agente: 'direttore', decisione: 'Questa settimana si provano le storie di studio.', motivo: 'Mancano dati sul formato: è la cosa su cui si sa di meno.' },
       { alle: new Date(ora - 26 * 3600000).toISOString(), agente: 'programmatore', decisione: 'Instagram alle 13 e alle 19.', motivo: 'Sono le ore in cui negli ultimi 14 giorni un PC era acceso.' },
@@ -291,8 +298,9 @@ async function tutte(domanda) {
 
 async function datiVeri(sb) {
   // Il tempo d'uso per dispositivo si legge a parte: se la tabella non c'è ancora, il resto si vede lo stesso.
+  // Tutto, dal primo giorno (30/11): la pagina Utenti conta giorni, giorni di fila e tempo di ogni dispositivo da sempre.
   const usoInArrivo = tutte(() => sb.from('sessioni_app').select('giorno,dispositivo,apparecchio,dove,secondi,sessioni', { count: 'exact' })
-    .gte('giorno', isoGiorno(giorniFa(60))).order('giorno').order('dispositivo')).then((r) => r.data || [], () => []);
+    .order('giorno').order('dispositivo')).then((r) => r.data || [], () => []);
   const problemiInArrivo = leggiProblemi(sb);
   const da = isoGiorno(giorniFa(90));
   const conta = { count: 'exact' };
@@ -745,6 +753,9 @@ function agentiAttivi(inCorso, turniAperti) {
   ].sort((a, b) => String(a.da).localeCompare(String(b.da)));
 }
 
+// Matteo, 8/12: le schede «Dal video al download» e «Download portati dai social» sono tolte dalla pagina App («numeri
+// che non servono a niente a noi»). I dati restano (la stima disegna ancora la media prima dei social sul grafico dei
+// download, l'imbuto si rimette con una scheda se serve).
 // Dal video al download, giorno per giorno (9/11): visualizzazioni, visite al profilo e tocchi sul link di Instagram;
 // visite alla pagina dell'App Store arrivate da fuori (link da un'altra app o dal web, più la pagina web
 // dell'App Store), volte in cui NoteGuide compare nella ricerca, download. Un numero non ancora letto resta vuoto.
@@ -768,22 +779,6 @@ function imbutoDai(metriche, profiloIg) {
   return [...giorni.values()].filter((x) => x.giorno >= da).sort((a, b) => a.giorno.localeCompare(b.giorno));
 }
 
-// Visite al profilo e tocchi sul link ogni 1.000 visualizzazioni, sugli ultimi 14 giorni che hanno tutti e tre i numeri.
-function ogniMille(imbuto) {
-  const pieni = imbuto.filter((x) => x.igVis && x.igVisite != null && x.igTocchi != null).slice(-14);
-  const vis = pieni.reduce((s, x) => s + x.igVis, 0);
-  if (!vis) return null;
-  return { giorni: pieni.length, vis, visite: pieni.reduce((s, x) => s + x.igVisite, 0), tocchi: pieni.reduce((s, x) => s + x.igTocchi, 0) };
-}
-
-function righeImbuto(om) {
-  if (!om) return '<p class="vuoto">I numeri del profilo di Instagram arrivano con la prossima raccolta.</p>';
-  const virgola = (v) => v.toFixed(v < 1 ? 2 : 1).replace('.', ',');
-  return `<p class="delta" style="margin:0 0 8px">Instagram, ultimi ${om.giorni} giorni: <strong>${virgola(om.visite / om.vis * 1000)} visite al profilo</strong> e
-    <strong>${virgola(om.tocchi / om.vis * 1000)} tocchi sul link</strong> ogni 1.000 visualizzazioni
-    (${fmtIntero.format(om.vis)} visualizzazioni, ${fmtIntero.format(om.visite)} visite, ${fmtIntero.format(om.tocchi)} tocchi).</p>`;
-}
-
 // Download portati dai social, stimati: dai social non arrivano link (chi vede un video cerca NoteGuide sull'App
 // Store), quindi si confrontano i download dal primo video uscito con la media dei 28 giorni prima. Il margine è
 // quanto variano da soli i download in quel numero di giorni. I giorni di Apple sono completi dopo 2.
@@ -802,14 +797,6 @@ function stimaSocial(d) {
     margine: Math.round(scarto * Math.sqrt(dopo.length)), vis };
 }
 
-function schedaStima(st) {
-  const ogniMille = st.extra > 0 && st.vis
-    ? ` Circa ${(st.extra / st.vis * 1000).toFixed(1).replace('.', ',')} download ogni 1.000 visualizzazioni.` : '';
-  const chiaro = st.extra > st.margine ? 'più di quanto variano da soli' : 'dentro quanto variano da soli: per ora non si distingue dal caso';
-  return `<p class="delta">Dal ${giorno(st.inizio)} al ${giorno(st.fine)}: ${fmtIntero.format(st.fatti)} download, ${fmtIntero.format(Math.round(st.attesi))} attesi senza i social (±${st.margine}), ${chiaro}.${ogniMille}</p>
-    <details class="spiega"><summary>Come si legge</summary><p>Attesi: la media dei 28 giorni prima dei video (${st.media.toFixed(1).replace('.', ',')} al giorno).
-      Dai social non arrivano link: chi vede un video cerca NoteGuide sull'App Store, e Apple lo conta come ricerca. Per questo è una stima.</p></details>`;
-}
 
 // Il credito OpenRouter (Ettore, 23/11/2026): la stessa chiave per l'AI gratuita del quaderno e per il banco dello
 // Scout. Giorno di OpenRouter = UTC, quindi «oggi» parte all'1:00 (le 2:00 d'estate). Sotto 1 $ il gestionale avvisa.
@@ -840,7 +827,6 @@ function paginaApp(d) {
   const settimana = g.slice(-7).reduce((s, x) => s + x.download, 0);
   const prima = g.slice(-14, -7).reduce((s, x) => s + x.download, 0);
   const nuoviAperture = d.aperture.filter((x) => x.nuovo).reduce((s, x) => s + x.quanti, 0);
-  const st = stimaSocial(d);
   const totConosciuto = d.conosciuto.reduce((s, x) => s + x.quanti, 0);
   const daIg = d.conosciuto.filter((x) => x.voce === 'instagram').reduce((s, x) => s + x.quanti, 0);
   const usoGiorniApp = usoPerGiorno(d.uso || []);
@@ -848,7 +834,7 @@ function paginaApp(d) {
   const aSchermo = d.chiusure.filter((x) => x.stato === 'a_schermo' && x.giorno >= isoGiorno(giorniFa(7))).reduce((s, x) => s + x.quanti, 0);
   const tasti = d.tasti.reduce((s, x) => s + x.quanti, 0);
   const paese = d.app.paesi[0];
-  const imb = (d.app.imbuto || []).filter((x) => x.igVisite != null).at(-1);
+  const tablet = usoOggi ? (d.uso || []).filter((r) => r.giorno === usoOggi.giorno && GRUPPI_UTENTI.tablet.apparecchi.includes(r.apparecchio)).length : null;
   const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '–');
   return `<div class="tessere">
       <section class="scheda tessera eroe" style="grid-column: 1 / -1"><div class="etichetta">Download totali dell'app</div>
@@ -856,7 +842,7 @@ function paginaApp(d) {
         <div class="delta">App Store${dal ? ` dal ${giorno(dal)}` : ''}${ultimo ? `, fino al ${giorno(ultimo.giorno)}` : ''} (Apple li dà dopo circa 2 giorni).
           Ultimi 7 giorni ${fmtIntero.format(settimana)}${prima ? `, ${settimana >= prima ? '+' : ''}${pct(settimana - prima, prima)} sui 7 prima` : ''}.</div></section>
       ${tessera(`Download${ultimo ? ` del ${giorno(ultimo.giorno)}` : ''}`, ultimo ? fmtIntero.format(ultimo.download) : '–')}
-      ${tessera('Portati dai social, stima', st ? `${st.extra > 0 ? '+' : ''}${fmtIntero.format(st.extra)}` : '–', st ? `dal ${giorno(st.inizio)}, ±${st.margine}` : 'servono 14 giorni')}
+      ${tessera(`iPad e tablet attivi${usoOggi ? ` (${giorno(usoOggi.giorno)})` : ''}`, tablet == null ? '–' : fmtIntero.format(tablet), '<a href="#numeri/utenti">Ogni dispositivo in Utenti</a>')}
       ${tessera(`Utenti attivi${ultimo ? ` (${giorno(ultimo.giorno)})` : ''}`, ultimo ? numero(ultimo.dispositivi) : '–')}
       ${tessera('Ricavi netti, 30 giorni', dollari(ricavi30))}
     </div>
@@ -864,9 +850,6 @@ function paginaApp(d) {
     <div class="schede-corte">
     ${graficoCorto('download', 'Download al giorno', 'Primi download dall\'App Store', ultimo ? fmtIntero.format(ultimo.download) : '–', 'Apple dà i numeri dopo circa 2 giorni', '',
       'Tratteggio: la media prima dei social. Zona grigia: da quando escono i video.')}
-    ${st ? apri('stima', 'Download portati dai social', `${fmtIntero.format(st.fatti)} fatti, ${fmtIntero.format(Math.round(st.attesi))} attesi senza i social`, `${st.extra > 0 ? '+' : ''}${fmtIntero.format(st.extra)}`, schedaStima(st)) : ''}
-    ${graficoCorto('imbuto', 'Dal video al download', 'Visite al profilo, pagina dell\'app, download', imb ? `${numero(imb.igVisite)} visite` : '–', 'Per giorno, ultimi 30', righeImbuto(ogniMille(d.app.imbuto || [])),
-      'Instagram: visite al profilo (i reel da soli non le danno). App Store: visite alla pagina arrivate da un link esterno, e download.')}
     ${graficoCorto('conosciuto', 'Come hanno conosciuto NoteGuide', `Instagram ${pct(daIg, totConosciuto)} delle risposte`, numero(totConosciuto), `La domanda alla prima apertura${d.conosciuto.length ? `, dal ${giorno(d.conosciuto[0].giorno)}` : ''}. Nella tabella, per giorno, con le frasi scritte in «Altro»`)}
     ${graficoCorto('aperture', 'Prime aperture dell\'app', 'Tutti i dispositivi, anche Android e computer', numero(nuoviAperture), `Ogni dispositivo conta una volta${d.aperture.length ? `, dal ${giorno(d.aperture[0].giorno)}` : ''}. Nella tabella: nuovi / già in uso`)}
     ${graficoCorto('paesi', 'Da quali paesi', paese ? `Primo: ${paese.paese}` : 'Ultimi 90 giorni', paese ? pct(paese.download, d.app.paesi.reduce((s, x) => s + x.download, 0)) : '–', 'Primi download degli ultimi 90 giorni')}
@@ -878,7 +861,7 @@ function paginaApp(d) {
     ${graficoCorto('minuti', 'Minuti per utente attivo', 'Tempo nell\'app diviso utenti attivi, per giorno', ultimo && ultimo.dispositivi ? minutiPerUtente(ultimo) : '–', 'Apple dà i numeri dopo circa 2 giorni', '',
       'Il tempo totale delle sessioni del giorno diviso i dispositivi che hanno aperto l\'app. Lo dà Apple, solo per chi condivide i dati con gli sviluppatori: è una media, non il tempo di ogni persona.')}
     ${graficoCorto('uso', 'Tempo d\'uso per utente', 'Mediana al giorno, contata dall\'app', usoOggi ? minuti(usoOggi.mediana) : '–', usoOggi ? `${giorno(usoOggi.giorno)}: ${fmtIntero.format(usoOggi.utenti)} dispositivi, media ${minuti(usoOggi.media)}` : 'Ancora nessun dato', schedaUso(d.uso || []),
-      'Lo conta l\'app dal 30/11: i secondi con l\'app davanti e un tocco negli ultimi 5 minuti, per ogni dispositivo. La mediana è il tempo dell\'utente di mezzo: metà usa l\'app di più, metà di meno. Ogni utente è un codice a caso del dispositivo, senza nome. Con «Tabella» si vede giorno per giorno; sotto, ogni dispositivo.')}
+      'Lo conta l\'app dal 30/11: i secondi con l\'app davanti e un tocco negli ultimi 5 minuti, per ogni dispositivo. La mediana è il tempo dell\'utente di mezzo: metà usa l\'app di più, metà di meno. Ogni utente è un codice a caso del dispositivo, senza nome. Con «Tabella» si vede giorno per giorno; ogni dispositivo, da sempre, è nella pagina Utenti.')}
     ${graficoCorto('tasti', 'I tasti dell\'app', 'Verifica, Suggerimento, Domanda', numero(tasti), `Le volte che si sceglie una voce${d.tasti.length ? `, dal ${giorno(d.tasti[0].giorno)}` : ''}. Il tutorial non conta`)}
     ${graficoCorto('chiusure', 'Chiusure improvvise', 'A schermo, ultimi 7 giorni', numero(aSchermo), 'Per giorno, quelle a schermo: la persona la stava usando', '',
       "A schermo: è morta mentre la si usava, sono quelle che contano. In sottofondo: di solito l'ha chiusa il sistema. Non si sa: le scatole nere di prima del 23/11. Quando quelle a schermo crescono arriva un avviso.")}
@@ -892,14 +875,6 @@ function paginaApp(d) {
 function disegnaApp(d) {
   const g = d.app.giorni;
   const colore = css('app');
-  const imb = d.app.imbuto || [];
-  linee(document.getElementById('g-imbuto'), [
-    { nome: 'Profilo IG', colore: css('instagram'), punti: imb.map((x) => [x.giorno, x.igVisite]) },
-    { nome: 'Da fuori', colore: css('muto'), punti: imb.map((x) => [x.giorno, x.daFuori]) },
-    { nome: 'Download', colore, punti: imb.map((x) => [x.giorno, x.download]) }]);
-  const cella = (v) => (v == null ? '–' : fmtIntero.format(v));
-  tabelle.imbuto = () => tabella([['Giorno'], ['IG visual.', 1], ['Visite al profilo', 1], ['Tocchi sul link', 1], ['App Store da fuori', 1], ['Nella ricerca', 1], ['Download', 1]],
-    [...imb].reverse().map((x) => [giorno(x.giorno), cella(x.igVis), cella(x.igVisite), cella(x.igTocchi), cella(x.daFuori), cella(x.ricerca), cella(x.download)]));
   const st = stimaSocial(d);
   linee(document.getElementById('g-download'), [{ nome: 'Download', colore, punti: g.map((x) => [x.giorno, x.download]), extra: st ? {
     markLine: { silent: true, symbol: 'none', lineStyle: { color: css('asse'), type: 'dashed' },
@@ -976,7 +951,7 @@ function usoPerGiorno(uso) {
   });
 }
 const FASCE_USO = [['meno di 1 min', 0, 60], ['1-5 min', 60, 300], ['5-15 min', 300, 900], ['15-60 min', 900, 3600], ['più di 1 ora', 3600, Infinity]];
-// Dentro la scheda: come si distribuiscono gli utenti dell'ultimo giorno intero, e ogni dispositivo degli ultimi 7 giorni.
+// Dentro la scheda: come si distribuiscono gli utenti dell'ultimo giorno intero. Ogni dispositivo sta in Utenti.
 function schedaUso(uso) {
   const giorni = usoPerGiorno(uso);
   if (!giorni.length) return '<p class="vuoto">Ancora nessun dato: l\'app conta il tempo dal 30/11.</p>';
@@ -984,20 +959,117 @@ function schedaUso(uso) {
   const intero = [...giorni].reverse().find((g) => g.giorno < oggi) || giorni.at(-1);
   const pct = (n, su) => (su ? `${Math.round((n / su) * 100)}%` : '–');
   const fasce = FASCE_USO.map(([nome, da, a]) => [nome, intero.secondi.filter((x) => x >= da && x < a).length]);
-  const da7 = isoGiorno(giorniFa(7));
-  const per = new Map();
-  for (const r of uso.filter((x) => x.giorno >= da7)) {
-    const u = per.get(r.dispositivo) || per.set(r.dispositivo, { codice: r.dispositivo, apparecchio: r.apparecchio, giorni: 0, secondi: 0, sessioni: 0 }).get(r.dispositivo);
-    u.giorni += 1; u.secondi += Number(r.secondi); u.sessioni += Number(r.sessioni);
-  }
-  const utenti = [...per.values()].sort((a, b) => b.secondi - a.secondi);
   return `<p class="sotto">Come si dividono i ${fmtIntero.format(intero.utenti)} dispositivi del ${giorno(intero.giorno)}:</p>`
     + tabella([['Tempo nel giorno'], ['Dispositivi', 1], ['Quota', 1]], fasce.map(([nome, n]) => [nome, fmtIntero.format(n), pct(n, intero.utenti)]))
-    + `<details class="spiega"><summary>Ogni dispositivo, ultimi 7 giorni (${fmtIntero.format(utenti.length)})</summary>`
-    + tabella([['Dispositivo'], ['Apparecchio'], ['Giorni', 1], ['Sessioni', 1], ['Tempo', 1], ['Al giorno', 1]],
-      utenti.slice(0, 300).map((u) => [esc(u.codice.slice(0, 6)), esc(u.apparecchio || '–'), u.giorni, fmtIntero.format(u.sessioni), minuti(u.secondi), minuti(u.secondi / u.giorni)]))
-    + `${utenti.length > 300 ? '<p class="sotto">Si vedono i primi 300 per tempo.</p>' : ''}</details>`;
+    + '<p class="sotto"><a href="#numeri/utenti">Ogni dispositivo, da sempre, in Utenti</a></p>';
 }
+
+// ---------------------------------------------------------------- Utenti
+// Matteo, 8/12: per ogni dispositivo gli accessi, i giorni, i giorni di fila e il tempo, da sempre (l'app conta dal
+// 30/11), ordinabili; e una parte solo per iPad e tablet, «quelli che interessano di più». Un dispositivo è il codice a
+// caso dell'app: senza nome, e se si cancellano i dati dell'app ne nasce uno nuovo.
+const GRUPPI_UTENTI = {
+  tablet: { nome: 'iPad e tablet', apparecchi: ['ipad', 'android-tablet'] },
+  telefoni: { nome: 'Telefoni', apparecchi: ['iphone', 'android-telefono'] },
+  computer: { nome: 'Computer', apparecchi: ['computer'] },
+  tutti: { nome: 'Tutti', apparecchi: null },
+};
+const ORDINI_UTENTI = {
+  tempo: ['Tempo in tutto', (u) => u.secondi],
+  giorni: ['Giorni di uso', (u) => u.giorni],
+  fila: ['Giorni di fila', (u) => u.fila],
+  accessi: ['Accessi', (u) => u.sessioni],
+  algiorno: ['Tempo al giorno', (u) => u.secondi / u.giorni],
+  recenti: ['Ultimo accesso', (u) => u.ultimo],
+  nuovi: ['Arrivati da poco', (u) => u.primo],
+};
+const vistaUtenti = { gruppo: 'tablet', ordine: 'tempo', quanti: 50 };
+const ore = (secondi) => (secondi < 3600 ? minuti(secondi) : `${(secondi / 3600).toLocaleString('it-IT', { maximumFractionDigits: 1 })} h`);
+const giornoDopo = (g) => { const x = new Date(`${g}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return isoGiorno(x); };
+
+// Da una riga per giorno e dispositivo a una scheda per dispositivo. «Di fila»: il numero più alto di giorni uno dopo
+// l'altro; «di fila adesso»: quelli che finiscono nell'ultimo giorno dei dati o in quello prima (oggi può non essere arrivato).
+function perDispositivo(uso) {
+  const per = new Map();
+  for (const r of uso) {
+    const u = per.get(r.dispositivo) || per.set(r.dispositivo, { codice: r.dispositivo, apparecchio: r.apparecchio, dove: r.dove,
+      giorniUsati: [], secondi: 0, sessioni: 0 }).get(r.dispositivo);
+    u.giorniUsati.push(r.giorno); u.secondi += Number(r.secondi); u.sessioni += Number(r.sessioni);
+    u.apparecchio = r.apparecchio || u.apparecchio; u.dove = r.dove || u.dove;
+  }
+  const fine = uso.reduce((m, r) => (r.giorno > m ? r.giorno : m), '');
+  return [...per.values()].map((u) => {
+    const giorni = [...new Set(u.giorniUsati)].sort();
+    let fila = 1; let corsa = 1;
+    for (let i = 1; i < giorni.length; i++) { corsa = giorni[i] === giornoDopo(giorni[i - 1]) ? corsa + 1 : 1; fila = Math.max(fila, corsa); }
+    const ultimo = giorni.at(-1);
+    const adesso = ultimo === fine || giornoDopo(ultimo) === fine ? corsa : 0;
+    return { ...u, giorni: giorni.length, primo: giorni[0], ultimo, fila, adesso };
+  });
+}
+
+function paginaUtenti(d) {
+  const uso = d.uso || [];
+  if (!uso.length) return '<p class="vuoto">Ancora nessun dato: l\'app conta il tempo dal 30/11.</p>';
+  const tutti = perDispositivo(uso);
+  const gruppo = GRUPPI_UTENTI[vistaUtenti.gruppo];
+  const utenti = gruppo.apparecchi ? tutti.filter((u) => gruppo.apparecchi.includes(u.apparecchio)) : tutti;
+  const [, chiave] = ORDINI_UTENTI[vistaUtenti.ordine];
+  utenti.sort((a, b) => (chiave(b) > chiave(a) ? 1 : chiave(b) < chiave(a) ? -1 : b.secondi - a.secondi));
+  const oggi = isoGiorno(new Date());
+  const ieri = [...new Set(uso.map((r) => r.giorno))].sort().reverse().find((g) => g < oggi);
+  const codici = new Set(utenti.map((u) => u.codice));
+  const attiviIeri = ieri ? uso.filter((r) => r.giorno === ieri && codici.has(r.dispositivo)).length : 0;
+  const tornati = utenti.filter((u) => u.giorni >= 2).length;
+  const inFila = utenti.filter((u) => u.adesso >= 2).length;
+  const pct = (n, su) => (su ? `${Math.round((n / su) * 100)}%` : '–');
+  const inizio = uso.reduce((m, r) => (r.giorno < m ? r.giorno : m), uso[0].giorno);
+  const scelte = Object.entries(GRUPPI_UTENTI).map(([k, g]) => {
+    const n = g.apparecchi ? tutti.filter((u) => g.apparecchi.includes(u.apparecchio)).length : tutti.length;
+    return `<button data-utenti-gruppo="${k}" aria-pressed="${k === vistaUtenti.gruppo}">${esc(g.nome)} <span class="quanti">${fmtIntero.format(n)}</span></button>`;
+  }).join('');
+  const ordine = `<label class="ordine">Ordina per <select data-utenti-ordine>${Object.entries(ORDINI_UTENTI)
+    .map(([k, [nome]]) => `<option value="${k}"${k === vistaUtenti.ordine ? ' selected' : ''}>${esc(nome)}</option>`).join('')}</select></label>`;
+  const scheda = (u, i) => {
+    const giorniTesto = `${u.giorni} ${u.giorni === 1 ? 'giorno' : 'giorni'}`;
+    const fila = u.fila >= 2 ? ` · ${u.fila} di fila` : '';
+    const ancora = u.adesso >= 2 ? ` · <b>${u.adesso} di fila fino all'ultimo giorno</b>` : '';
+    return `<li class="utente"><div class="utente-testa"><span class="utente-nome"><span class="posto">${i + 1}</span>`
+      + `${esc(APPARECCHI[u.apparecchio] || u.apparecchio || 'Non si sa')}${u.dove && u.dove !== 'app' ? ` <span class="quando">(${esc(u.dove)})</span>` : ''}`
+      + ` <code>${esc(u.codice.slice(0, 6))}</code></span><span class="utente-tempo">${ore(u.secondi)}</span></div>`
+      + `<div class="utente-riga">${giorniTesto}${fila} · ${fmtIntero.format(u.sessioni)} ${u.sessioni === 1 ? 'accesso' : 'accessi'} · ${ore(u.secondi / u.giorni)} al giorno</div>`
+      + `<div class="quando">${u.primo === u.ultimo ? `solo il ${giorno(u.primo)}` : `dal ${giorno(u.primo)} al ${giorno(u.ultimo)}`}${ancora}</div></li>`;
+  };
+  const mostrati = utenti.slice(0, vistaUtenti.quanti);
+  return `<p class="intro-coda">Ogni dispositivo che ha usato l'app dal ${giorno(inizio)}: accessi, giorni, giorni di fila e tempo. Il tempo conta solo con l'app davanti e toccata negli ultimi 5 minuti.</p>
+    <div class="scelte" role="group" aria-label="Quali dispositivi">${scelte}</div>
+    <div class="tessere">
+      ${tessera('Dispositivi', fmtIntero.format(utenti.length), `dal ${giorno(inizio)}`)}
+      ${tessera(`Attivi${ieri ? ` il ${giorno(ieri)}` : ''}`, fmtIntero.format(attiviIeri), "l'ultimo giorno intero")}
+      ${tessera('Tornati', pct(tornati, utenti.length), `${fmtIntero.format(tornati)} in almeno 2 giorni diversi`)}
+      ${tessera('Di fila adesso', fmtIntero.format(inFila), "da almeno 2 giorni, fino all'ultimo giorno")}
+    </div>
+    <div class="barra-utenti">${ordine}</div>
+    <ol class="utenti">${mostrati.map(scheda).join('')}</ol>
+    ${utenti.length > mostrati.length ? `<button class="bottone-tabella altri" data-utenti-altri>Mostra altri ${Math.min(50, utenti.length - mostrati.length)} di ${fmtIntero.format(utenti.length - mostrati.length)}</button>` : ''}
+    <details class="spiega"><summary>Come si legge</summary><p>Accessi: le volte che l'app è stata aperta, o ripresa dopo essere andata in sottofondo, e usata.
+      Giorni di fila: il numero più alto di giorni uno dopo l'altro. «Fino all'ultimo giorno»: la fila arriva all'ultimo giorno dei dati (o al giorno prima, se oggi non è ancora arrivato).
+      Un dispositivo è un codice a caso nato nell'app, senza nome: chi cancella i dati dell'app o la reinstalla diventa un dispositivo nuovo.</p></details>`;
+}
+document.addEventListener('click', (e) => {
+  const g = e.target.closest('[data-utenti-gruppo]');
+  const altri = e.target.closest('[data-utenti-altri]');
+  if (!g && !altri) return;
+  if (g) { vistaUtenti.gruppo = g.dataset.utentiGruppo; vistaUtenti.quanti = 50; }
+  if (altri) vistaUtenti.quanti += 50;
+  mostra('utenti');
+});
+document.addEventListener('change', (e) => {
+  const s = e.target.closest('[data-utenti-ordine]');
+  if (!s) return;
+  vistaUtenti.ordine = s.value; vistaUtenti.quanti = 50;
+  mostra('utenti');
+});
 
 function minutiPerUtente(x) {
   return `${(x.durata / x.dispositivi / 60).toLocaleString('it-IT', { maximumFractionDigits: 1 })} min`;
@@ -1225,17 +1297,54 @@ function schedaDecisione(x, i) {
   const riga = lista ? `${lista.length} ${lista.length === 1 ? 'azione' : 'azioni'}` : primaRiga(x.motivo);
   const dentro = lista ? `<ul class="elenco">${lista.map((a) => `<li>${mdRiga(a)}</li>`).join('')}</ul>`
     : `<div class="resoconto">${markdown(x.motivo || '')}${x.dati?.resoconto ? markdown(x.dati.resoconto) : ''}</div>`;
-  return apri(`decisione-${x.alle}-${i}`, `${esc(x.decisione)}`, `<b>${esc(nomeAgente(x.agente))}</b> · ${fa(x.alle)}${lista ? '' : ` · ${mdRiga(riga.slice(0, 110))}${riga.length > 110 ? '…' : ''}`}`,
+  const testo = lista ? String(lista[0]) : riga;
+  return apri(`decisione-${x.alle}-${i}`, `${esc(x.decisione)}`, `<b>${esc(nomeAgente(x.agente))}</b> · ${fa(x.alle)} · ${mdRiga(testo.slice(0, 110))}${testo.length > 110 ? '…' : ''}`,
     lista ? riga : '', dentro);
 }
 
+// Matteo, 8/12: «la sezione del Direttore per noi è illeggibile». I giri del Direttore diventano «Giro delle 09:37»
+// con le sue 3 righe; i cambi d'orario del Programmatore (uno per video, con i nomi lunghi dei file) stanno tutti in una
+// scheda sola, scritti come «anticipato» o «spostato»; le liste di video si contano e si aprono.
+const nomeVideo = (t) => String(t || '').replace(/^noteguide-/i, '');
+const quandoProgramma = (s) => { const m = String(s).match(/(\d{2})\/(\d{2}) (\d{2}):(\d{2})/); return m ? `${m[2]}${m[1]}${m[3]}${m[4]}` : s; };
+function rigaOrario(x) {
+  const m = String(x.decisione).match(/^«(.+?)» su (\w+): dalle (\d{2}\/\d{2} \d{2}:\d{2}) alle (\d{2}\/\d{2} \d{2}:\d{2})(?:, (.+))?$/);
+  if (!m) return `<li>${esc(x.decisione)} <span class="quando">${fa(x.alle)}</span></li>`;
+  const [, video, social, da, a, nota] = m;
+  const verso = quandoProgramma(a) < quandoProgramma(da) ? 'anticipato' : 'spostato più avanti';
+  const bello = (s) => s.replace(/(\d{2}\/\d{2}) (\d{2}:\d{2})/, '$1 alle $2');
+  return `<li><b>${esc(nomeVideo(video))}</b> (${esc(PIATTAFORME[social.toLowerCase()] || social)}): ${verso}, esce il ${esc(bello(a))} invece del ${esc(bello(da))}`
+    + `${nota ? ` <span class="quando">(${esc(nota)})</span>` : ''}<div class="quando">${fa(x.alle)}</div></li>`;
+}
+function schedaGiro(x, i) {
+  const m = String(x.decisione).match(/(\d{2}\/\d{2}) (\d{2}:\d{2})/);
+  const titolo = m ? `Giro del Direttore, ${m[1]} alle ${m[2]}` : esc(x.decisione);
+  const prima = primaRiga(x.motivo).replace(/\*\*/g, '');
+  return apri(`decisione-${x.alle}-${i}`, titolo, `${fa(x.alle)} · ${mdRiga(prima.slice(0, 140))}${prima.length > 140 ? '…' : ''}`, '',
+    `<div class="resoconto">${markdown(x.motivo || '')}</div><p class="sotto"><a href="#direttore/resoconti">Il resoconto intero è in Resoconti</a></p>`);
+}
+function schedaAppenaPronti(x, i) {
+  const lista = Array.isArray(x.dati?.appena_pronto) ? x.dati.appena_pronto : [];
+  const social = (String(x.decisione).match(/^Su (\w+)/) || [])[1] || '';
+  return apri(`decisione-${x.alle}-${i}`, `${lista.length} video escono appena pronti${social ? ` su ${esc(social)}` : ''}`,
+    `${fa(x.alle)}${x.motivo ? ` · ${esc(x.motivo)}` : ''}`, '',
+    `<ul class="elenco stretto">${lista.map((v) => `<li>${esc(nomeVideo(v))}</li>`).join('')}</ul>`);
+}
 function paginaDecisioni(d) {
   // Il Capo controlla la fila ogni mezz'ora: le sue righe stanno chiuse in fondo, se no coprono tutto il resto.
-  const capo = (d.capo || []).length ? apri('capo', 'Il Capo: controlli automatici', `Ultimi ${d.capo.length}, uno ogni mezz'ora`, '',
+  const capo = (d.capo || []).length ? apri('capo', 'Il Capo: controlli automatici', `Ultimi ${d.capo.length}`, '',
     `<ul class="elenco">${d.capo.map((x) => `<li>${esc(x.decisione)} <span class="quando">${fa(x.alle)}</span></li>`).join('')}</ul>`) : '';
-  const decisioni = d.decisioni.filter((x) => !doppione(x));
-  return `<p class="intro-coda">Le scelte prese dagli agenti, le più nuove in cima. Tocca per il perché. I giri del Direttore sono in Resoconti, lo Scout in AI.</p>
-    <div class="schede-corte">${decisioni.length ? decisioni.map(schedaDecisione).join('') : '<p class="vuoto">Ancora nessuna decisione.</p>'}${capo}</div>`;
+  // I giri del Direttore qui si vedono (prima stavano solo in Resoconti): sono le sue scelte, in 3 righe.
+  const decisioni = d.decisioni;
+  const eOrario = (x) => x.agente === 'programmatore' && /^«.+?» su \w+: dalle /.test(x.decisione);
+  const orari = decisioni.filter(eOrario);
+  const altre = decisioni.filter((x) => !eOrario(x));
+  const scheda = (x, i) => (/^Giro del Direttore/.test(x.decisione) ? schedaGiro(x, i)
+    : Array.isArray(x.dati?.appena_pronto) ? schedaAppenaPronti(x, i) : schedaDecisione(x, i));
+  const cambi = orari.length ? apri('orari', 'Orari di uscita cambiati', `${orari.length} ${orari.length === 1 ? 'cambio' : 'cambi'}, l'ultimo ${fa(orari[0].alle)}. Li fa il Programmatore`, String(orari.length),
+    `<ul class="elenco">${orari.map(rigaOrario).join('')}</ul>`) : '';
+  return `<p class="intro-coda">Le scelte prese dagli agenti, le più nuove in cima. Tocca per leggerle. Gli esperimenti e cosa hanno insegnato sono in Esperimenti.</p>
+    <div class="schede-corte">${cambi}${altre.length ? altre.map(scheda).join('') : '<p class="vuoto">Ancora nessuna decisione.</p>'}${capo}</div>`;
 }
 
 // Lo Scout AI (Ettore, 16/11; due giri dal 25/11, Matteo): l'AI gratuita ogni 3 giorni, con il banco; le fasce a
@@ -1400,23 +1509,32 @@ function paginaEsperimenti(d) {
   const voce = (e) => {
     const [nome, classe] = STATI_ESPERIMENTO[e.stato] || [e.stato, ''];
     const campo = (titolo, testo) => (testo ? `<p><b>${titolo}.</b> ${mdRiga(testo)}</p>` : '');
-    const dentro = `<div class="resoconto">${campo('Ipotesi', e.ipotesi)}${campo('Cosa cambia', e.cosa_cambia)}${campo('Quanti video', e.quota)}`
-      + `${campo('Come si giudica', e.come_si_giudica)}${campo('Verdetto', e.verdetto ? `${e.verdetto}${e.sicurezza ? ` (sicurezza ${e.sicurezza})` : ''}` : '')}`
+    const dentro = `<div class="resoconto">${campo('Che cosa voleva capire', e.ipotesi)}${campo('Che cosa cambiava nei video', e.cosa_cambia)}${campo('Quanti video', e.quota)}`
+      + `${campo('Quando vince e quando perde', e.come_si_giudica)}${campo('Com\'è finito', e.verdetto ? `${e.verdetto}${e.sicurezza ? ` (sicurezza ${e.sicurezza})` : ''}` : '')}`
       + `${e.fermato_da ? `<p>Fermato da ${esc(e.fermato_da)}</p>` : ''}</div>`
-      + `<p class="quando">${esc(PIATTAFORME[e.piattaforma] || 'Tutti i social')} · ${esc(e.formato || '')} · aperto ${fa(e.creato_alle)}</p>`
+      + `<p class="quando">${esc(PIATTAFORME[e.piattaforma] || 'Tutti i social')} · ${esc(e.formato || '')} · aperto ${fa(e.creato_alle)}${e.chiuso_alle ? `, chiuso ${fa(e.chiuso_alle)}` : ''}</p>`
       + (e.stato === 'in_corso' && sb ? `<button class="bottone-tabella" data-ferma="${e.id}">Ferma</button>` : '');
-    return apri(`esperimento-${e.id}`, `${e.id}. ${esc(e.nome)}`, mdRiga(primaFrase(e.verdetto || e.ipotesi)), `<span class="stato ${classe}">${esc(nome)}</span>`, dentro);
+    const riga = e.stato === 'in_corso' ? `${primaFrase(e.cosa_cambia || e.ipotesi)}${e.quota ? ` · ${e.quota}` : ''}` : primaFrase(e.verdetto || e.ipotesi);
+    return apri(`esperimento-${e.id}`, `${e.id}. ${esc(e.nome)}`, mdRiga(riga), `<span class="stato ${classe}">${esc(nome)}</span>`, dentro);
   };
+  // Matteo, 8/12: «non riesco a capire quali sono gli esperimenti vinti e quale sia la conseguenza». In cima quello che
+  // si è imparato (le lezioni, che il Direttore rilegge a ogni giro), poi i vinti; i persi e i fermati stanno in fondo.
   const inCorso = d.esperimenti.filter((e) => e.stato === 'in_corso');
-  const chiusi = d.esperimenti.filter((e) => e.stato !== 'in_corso');
+  const vinti = d.esperimenti.filter((e) => e.stato === 'vinto');
+  const altri = d.esperimenti.filter((e) => e.stato !== 'in_corso' && e.stato !== 'vinto');
   const lezioni = d.lezioni.map((l) => `<li>${mdRiga(l.testo)} <span class="quando">${fa(l.alle)}${l.sicurezza ? `, sicurezza ${esc(l.sicurezza)}` : ''}</span>`
     + `${l.contesto || l.numeri ? `<div class="motivo">${esc([l.contesto, l.numeri].filter(Boolean).join(' · '))}</div>` : ''}</li>`).join('');
-  return `<p class="intro-coda">${direttoreAcceso(d) ? 'Il Direttore' : 'Lo Stratega'} li apre e li chiude da solo. Tocca per i dettagli; se uno è sbagliato, fermalo.</p>
+  const chiusi = vinti.length + altri.length;
+  return `<p class="intro-coda">${direttoreAcceso(d) ? 'Il Direttore' : 'Lo Stratega'} li apre e li chiude da solo. Finora ${fmtIntero.format(vinti.length)} vinti su ${fmtIntero.format(chiusi)} chiusi. Tocca per i dettagli; se uno in corso è sbagliato, fermalo.</p>
+    <div class="schede-corte">
+    ${lezioni ? apri('lezioni', 'Che cosa abbiamo imparato', 'Le scrive il Direttore e le rilegge a ogni giro', String(d.lezioni.length), `<ul class="elenco">${lezioni}</ul>`) : ''}
+    </div>
     ${titoloSezione('In corso', String(inCorso.length))}
     <div class="schede-corte">${inCorso.length ? inCorso.map(voce).join('') : '<p class="vuoto">Nessuno.</p>'}</div>
-    ${titoloSezione('Chiusi', String(chiusi.length))}
-    <div class="schede-corte">${chiusi.length ? chiusi.map(voce).join('') : '<p class="vuoto">Nessuno.</p>'}
-    ${lezioni ? apri('lezioni', 'Lezioni imparate', 'Si possono riprovare, dicendo che cosa cambia', String(d.lezioni.length), `<ul class="elenco">${lezioni}</ul>`) : ''}
+    ${titoloSezione('Vinti', String(vinti.length))}
+    <div class="schede-corte">${vinti.length ? vinti.map(voce).join('') : '<p class="vuoto">Nessuno.</p>'}</div>
+    ${titoloSezione('Persi e fermati', String(altri.length))}
+    <div class="schede-corte">${altri.length ? apri('persi', 'Gli esperimenti che non hanno funzionato', 'Tocca per vederli tutti', String(altri.length), `<div class="schede-corte">${altri.map(voce).join('')}</div>`) : '<p class="vuoto">Nessuno.</p>'}
     ${apri('giudizio', 'Come si giudica una prova', 'Punteggio e voto download', '', '<p class="sotto">Punteggio: 40% visualizzazioni, 20% tenuta, 40% interesse (like, commenti, salvati, condivisioni). Se punteggio e voto download non vanno d\'accordo, vince il voto download.</p>')}
     </div>`;
 }
@@ -1729,7 +1847,7 @@ let dati = null;
 let attiva = 'oggi';
 let sb = null;
 
-const PAGINE = { oggi: paginaOggi, uscite: paginaCoda, fatti: paginaVideo, risultati: paginaRisultati, app: paginaApp, social: paginaSocial,
+const PAGINE = { oggi: paginaOggi, uscite: paginaCoda, fatti: paginaVideo, risultati: paginaRisultati, app: paginaApp, utenti: paginaUtenti, social: paginaSocial,
   resoconti: paginaResoconti, esperimenti: paginaEsperimenti, decisioni: paginaDecisioni, gratuita: paginaGratuita, pagamento: paginaPagamento,
   commenti: paginaCommenti, richieste: paginaRichieste, sistema: paginaSistema, problemi: paginaProblemi };
 const DISEGNI = { app: disegnaApp, social: disegnaSocial, risultati: disegnaRisultati };

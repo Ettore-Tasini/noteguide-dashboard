@@ -478,3 +478,29 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; padding-
 .chat .resoconto p { margin: 0 0 6px; }
 .chat .resoconto p:last-child { margin-bottom: 0; }
 .chat .attesa { font-size: 12.5px; color: var(--muto); margin-top: 4px; }
+
+/* Le tabelle dentro le schede: le parole non si spezzano lettera per lettera (Matteo, 8/12: «la tabella non si vede
+   tutta»); se non ci stanno, la tabella scorre di lato. */
+.apri-dentro th, .apri-dentro td { overflow-wrap: normal; }
+
+/* Numeri → Utenti (Matteo, 8/12): una riga per dispositivo, leggibile sul telefono, al posto della tabella stretta. */
+.scelte { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.scelte button { font: inherit; font-size: 14.5px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--bordo); background: var(--superficie); color: var(--testo); cursor: pointer; }
+.scelte button[aria-pressed="true"] { color: var(--superficie); background: var(--testo); border-color: var(--testo); font-weight: 600; }
+.scelte .quanti { opacity: .7; font-weight: 400; margin-left: 2px; }
+.barra-utenti { display: flex; justify-content: flex-end; margin: 4px 0 8px; }
+.barra-utenti .ordine { font-size: 14px; color: var(--testo-2); display: flex; align-items: center; gap: 8px; }
+.barra-utenti select { font: inherit; font-size: 15px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--asse); background: var(--superficie); color: var(--testo); }
+.utenti { list-style: none; margin: 0; padding: 0; background: var(--superficie); border: 1px solid var(--bordo); border-radius: 12px; }
+.utente { padding: 11px 14px; border-bottom: 1px solid var(--griglia); }
+.utente:last-child { border-bottom: 0; }
+.utente-testa { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.utente-nome { font-weight: 600; font-size: 15.5px; min-width: 0; }
+.utente-nome .posto { display: inline-block; min-width: 26px; color: var(--muto); font-weight: 400; font-variant-numeric: tabular-nums; }
+.utente-nome code { font-size: 12.5px; color: var(--muto); font-weight: 400; }
+.utente-tempo { font-family: var(--serif); font-size: 20px; font-weight: 500; white-space: nowrap; font-variant-numeric: lining-nums; }
+.utente-riga { font-size: 14.5px; color: var(--testo-2); margin: 2px 0 1px 26px; }
+.utente .quando { margin-left: 26px; display: block; }
+.utente-nome .quando { margin-left: 0; display: inline; }
+.altri { display: block; margin: 10px auto 4px; }
+.elenco.stretto li { padding: 6px 0; font-size: 14.5px; }
