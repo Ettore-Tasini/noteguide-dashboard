@@ -156,7 +156,9 @@ function datiEsempio() {
         passi: [{ g: 'flex', esito: 'coda', ms: 10000, errore: 'Particle-1 (flex) in coda: nessuna risposta in 10 s' }, { g: 'standard', esito: 'ok', primo: 700, ms: 7100 }] },
     ],
     credito: [['caricato', '', 5], ['speso', '', 0.82], ['oggi', '', 0.11], ['banco', 'PC-ETTORE', 0.04]]
-      .map(([voce, pc, usd]) => ({ giorno: isoGiorno(giorniFa(0)), voce, pc, usd })),
+      .map(([voce, pc, usd]) => ({ giorno: isoGiorno(giorniFa(0)), voce, pc, usd }))
+      .concat([...Array(20)].flatMap((_, i) => [{ giorno: isoGiorno(giorniFa(i + 1)), voce: 'oggi', pc: '', usd: 0.05 + ((i * 37) % 11) / 100 },
+        { giorno: isoGiorno(giorniFa(i + 1)), voce: 'banco', pc: 'PC-ETTORE', usd: i % 3 ? 0.02 : 0 }])),
     strategie: [
       { id: 2, alle: new Date(ora - 40 * 60000).toISOString(), svolta: true, pc: 'PC-ETTORE', riassunto: 'Apro «Gag dopo l\'app»: Mago tiene il 63% di visione. Spostati a domani due reel di stasera.',
         testo: '# Resoconto di esempio\n\n## In 3 righe\n- Apro un esperimento: **gag dopo l\'app**.\n- Gli animati restano il formato di base.\n- Due reel di stasera passano a domani: oggi ne sono già usciti quattro.\n\n## Che cosa ho fatto\n- Chiusi 12 avvisi già risolti.\n- Tre storie di studio in testa alla fila dell\'Animatore.' },
@@ -345,7 +347,8 @@ async function datiVeri(sb) {
     sb.from('decisioni').select('*').eq('agente', 'scout').order('alle', { ascending: false }).limit(12),
     // Ettore, 23/11: il credito OpenRouter (quaderno e banco dello Scout), le righe degli ultimi giorni.
     tutte(() => sb.from('chiusure_app').select('giorno,apparecchio,dove,stato,faceva,versione,quanti,tele_max', conta).gte('giorno', da).order('giorno')),
-    sb.from('credito_openrouter').select('giorno,voce,pc,usd').gte('giorno', isoGiorno(giorniFa(7))).order('giorno'),
+    // Matteo, 15/12: 30 giorni, per l'istogramma della spesa AI giorno per giorno.
+    sb.from('credito_openrouter').select('giorno,voce,pc,usd').gte('giorno', isoGiorno(giorniFa(30))).order('giorno'),
     // Matteo, 24/11: la catena dell'AI gratuita (flex → standard → Gemma), per giorno e le ultime richieste.
     sb.from('catena_ai_giorni').select('*').gte('giorno', isoGiorno(giorniFa(14))).order('giorno'),
     sb.from('catena_ai_richieste').select('*').order('quando', { ascending: false }).limit(30),
@@ -1443,8 +1446,35 @@ function schedaCatena(d) {
 const giriScout = (d, modo) => (d.scout || []).filter((g) => (g.dati?.modo || 'gratuita') === modo);
 function paginaGratuita(d) {
   const catena = schedaCatena(d);
+  const sp = spesaAIGiorni(d.credito);
+  const tot = sp.reduce((s, x) => s + x.tasti + x.banco, 0);
+  const istogramma = graficoCorto('spesa-ai', 'Spesa AI per giorno', 'Tasti dell\'app e prove dei modelli, ultimi 30 giorni',
+    sp.length ? fmtDollariPiccoli.format(tot) : '–',
+    sp.length ? `Dal ${giorno(sp[0].giorno)}. Giorno di OpenRouter (UTC): parte all'1:00. Tocca una colonna per i numeri.` : 'Ancora nessuna lettura del conto OpenRouter.',
+    legenda([['Tasti dell\'app (AI gratuita)', css('app')], ['Prove dei modelli (banco)', css('attenzione')]]),
+    'Ogni colonna è un giorno. In viola quanto hanno speso i tasti dell\'app con l\'AI gratuita (Particle e Gemma), in giallo le prove dei modelli dello Scout sul banco. Il conto è lo stesso, quello di OpenRouter: la parte dei tasti è la spesa del giorno meno quella del banco.');
   return `<div class="tessere">${schedaCredito(d.credito)}${catena.tessere}</div>
-    <div class="schede-corte">${schedaGiroScout(giriScout(d, 'gratuita'), 'gratuita')}${catena.dettagli}</div>`;
+    <div class="schede-corte">${istogramma}${schedaGiroScout(giriScout(d, 'gratuita'), 'gratuita')}${catena.dettagli}</div>`;
+}
+// La spesa AI per giorno (Matteo, 15/12): dal conto OpenRouter, «oggi» è la spesa del giorno della chiave e «banco»
+// quella delle prove dei modelli (una riga per PC); i tasti dell'app sono la differenza.
+function spesaAIGiorni(righe) {
+  const giorni = [...new Set((righe || []).filter((r) => r.voce === 'oggi' || r.voce === 'banco').map((r) => r.giorno))].sort();
+  return giorni.map((g) => {
+    const di = (voce) => righe.filter((r) => r.giorno === g && r.voce === voce).reduce((s, r) => s + Number(r.usd), 0);
+    const banco = di('banco');
+    return { giorno: g, banco, tasti: Math.max(0, di('oggi') - banco) };
+  });
+}
+function disegnaGratuita(d) {
+  const sp = spesaAIGiorni(d.credito);
+  const el = document.getElementById('g-spesa-ai');
+  if (!el || !sp.length) return;
+  pile(el, sp.map((x) => x.giorno), [
+    { nome: 'Tasti dell\'app', colore: css('app'), valori: sp.map((x) => +x.tasti.toFixed(4)) },
+    { nome: 'Prove dei modelli', colore: css('attenzione'), valori: sp.map((x) => +x.banco.toFixed(4)) }], (v) => fmtDollariPiccoli.format(v));
+  tabelle['spesa-ai'] = () => tabella([['Giorno'], ['Tasti', 1], ['Prove', 1], ['Totale', 1]],
+    [...sp].reverse().map((x) => [giorno(x.giorno), fmtDollariPiccoli.format(x.tasti), fmtDollariPiccoli.format(x.banco), fmtDollariPiccoli.format(x.tasti + x.banco)]));
 }
 function paginaPagamento(d) {
   const giri = d.scout || [];
@@ -1850,7 +1880,7 @@ let sb = null;
 const PAGINE = { oggi: paginaOggi, uscite: paginaCoda, fatti: paginaVideo, risultati: paginaRisultati, app: paginaApp, utenti: paginaUtenti, social: paginaSocial,
   resoconti: paginaResoconti, esperimenti: paginaEsperimenti, decisioni: paginaDecisioni, gratuita: paginaGratuita, pagamento: paginaPagamento,
   commenti: paginaCommenti, richieste: paginaRichieste, sistema: paginaSistema, problemi: paginaProblemi };
-const DISEGNI = { app: disegnaApp, social: disegnaSocial, risultati: disegnaRisultati };
+const DISEGNI = { app: disegnaApp, social: disegnaSocial, risultati: disegnaRisultati, gratuita: disegnaGratuita };
 
 // I segni rossi sulla barra: quello che aspetta una persona (domande del Direttore e avvisi gravi; i commenti delicati
 // degli ultimi 3 giorni: gli altri escono da soli dal 25/11).
