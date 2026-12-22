@@ -155,6 +155,14 @@ function datiEsempio() {
       { quando: new Date(ora - 30 * 60000).toISOString(), gradino: 'standard', esito: 'ok', primo_ms: 700, durata_ms: 17100, costo_usd: 0.00064, flex_in_coda: true,
         passi: [{ g: 'flex', esito: 'coda', ms: 10000, errore: 'Particle-1 (flex) in coda: nessuna risposta in 10 s' }, { g: 'standard', esito: 'ok', primo: 700, ms: 7100 }] },
     ],
+    aiPagamento: [...Array(25)].flatMap((_, i) => {
+      const g = isoGiorno(giorniFa(i)), a = 1 + (i * 7) % 4, b = i % 3 ? 1 : 0;
+      return [{ giorno: g, voce: 'spesa', modello: '', persone: a + b, richieste: 4 * a + 2 * b, euro: 0.03 * a + 0.09 * b },
+        { giorno: g, voce: 'modello', modello: 'claude-sonnet-5-5', persone: a, richieste: 4 * a, euro: 0.03 * a },
+        ...(b ? [{ giorno: g, voce: 'modello', modello: 'claude-opus-5-5', persone: 1, richieste: 2, euro: 0.09 }] : []),
+        ...(i % 6 === 2 ? [{ giorno: g, voce: 'ricarica', modello: '', persone: 1, richieste: 1, euro: 0.99 }] : [])];
+    }).concat([['', 5, 0, 0], ['claude-sonnet-5-5', 4, 61, 1.12], ['claude-opus-5-5', 1, 16, 0.72]]
+      .map(([modello, persone, richieste, euro]) => ({ giorno: isoGiorno(giorniFa(0)), voce: 'periodo', modello, persone, richieste, euro }))),
     credito: [['caricato', '', 5], ['speso', '', 0.82], ['oggi', '', 0.11], ['banco', 'PC-ETTORE', 0.04]]
       .map(([voce, pc, usd]) => ({ giorno: isoGiorno(giorniFa(0)), voce, pc, usd }))
       .concat([...Array(20)].flatMap((_, i) => [{ giorno: isoGiorno(giorniFa(i + 1)), voce: 'oggi', pc: '', usd: 0.05 + ((i * 37) % 11) / 100 },
@@ -354,10 +362,12 @@ async function datiVeri(sb) {
     sb.from('catena_ai_richieste').select('*').order('quando', { ascending: false }).limit(30),
     // Matteo, 25/11: i download totali dell'app, da sempre (una riga per giorno e store, senza dimensione).
     tutte(() => sb.from('metriche_app').select('giorno,store,valore', conta).eq('metrica', 'download').eq('dimensione', '').order('giorno').order('store')),
+    // Matteo, 22/12: l'AI a pagamento dell'app (spesa, modelli, ricariche), 60 giorni.
+    tutte(() => sb.from('ai_pagamento').select('giorno,voce,modello,persone,richieste,euro', conta).gte('giorno', isoGiorno(giorniFa(60))).order('giorno')),
   ]);
   const errore = risposte.find((r) => r.error);
   if (errore) throw new Error(errore.error.message);
-  const [metriche, account, pubblicazioni, avvisi, decisioni, pc, interruttori, inCoda, tasti, richieste, strategie, esperimenti, lezioni, commenti, video, profiloIg, inCorso, turniAperti, domande, quaderno, fila, conosciuto, aperture, capo, scout, chiusure, credito, catenaGiorni, catenaRichieste, downloadTutti] = risposte.map((r) => r.data);
+  const [metriche, account, pubblicazioni, avvisi, decisioni, pc, interruttori, inCoda, tasti, richieste, strategie, esperimenti, lezioni, commenti, video, profiloIg, inCorso, turniAperti, domande, quaderno, fila, conosciuto, aperture, capo, scout, chiusure, credito, catenaGiorni, catenaRichieste, downloadTutti, aiPagamento] = risposte.map((r) => r.data);
 
   const perGiorno = new Map();
   const fonti = new Map();
@@ -401,7 +411,7 @@ async function datiVeri(sb) {
       imbuto },
     downloadTotali: { quanti: downloadTutti.reduce((s, x) => s + Number(x.valore), 0), dal: downloadTutti[0]?.giorno },
     follower, post, avvisi, decisioni, pc, interruttori, tasti, richieste, strategie, esperimenti, lezioni, commenti,
-    domande, quaderno, fila, conosciuto, aperture, capo, scout, chiusure, credito, catenaGiorni, catenaRichieste,
+    domande, quaderno, fila, conosciuto, aperture, capo, scout, chiusure, credito, catenaGiorni, catenaRichieste, aiPagamento,
     // Quello che è già uscito oggi, anche se i suoi numeri non sono ancora stati letti.
     usciteOggi: pubblicazioni.filter((p) => giornoQui(p.pubblicata_alle) === giornoQui(new Date())).map((p) => ({ piattaforma: p.piattaforma,
       quando: p.pubblicata_alle, url: p.url, titolo: p.video?.titolo || p.didascalia?.slice(0, 70) || 'Video senza titolo' })),
@@ -1476,14 +1486,82 @@ function disegnaGratuita(d) {
   tabelle['spesa-ai'] = () => tabella([['Giorno'], ['Tasti', 1], ['Prove', 1], ['Totale', 1]],
     [...sp].reverse().map((x) => [giorno(x.giorno), fmtDollariPiccoli.format(x.tasti), fmtDollariPiccoli.format(x.banco), fmtDollariPiccoli.format(x.tasti + x.banco)]));
 }
+// L'AI a pagamento dell'app (Matteo, 22/12: «quanta gente usa i modelli e quali, e quanto consuma»). Dal server
+// dell'app (/api/conti → ai_pagamento): la spesa per giorno c'è da sempre, i modelli dal 22/12, le ricariche vere di
+// App Store e Play. Gli euro della spesa sono quello che costa a noi il modello; quelli delle ricariche il prezzo pagato.
+const nomeModello = (id) => String(id || '?').replace(/^claude-/, 'Claude ').replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/-(\d+)$/, ' $1')
+  .replace(/\b(sonnet|opus|haiku)\b/, (m) => m[0].toUpperCase() + m.slice(1)).replace(/^gemini/, 'Gemini');
+const COLORI_MODELLI = ['app', 'bene', 'attenzione', 'instagram', 'tiktok'];
+const fmtEuroPiccoli = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 3 });
+function quadroPagamento(d, giorni = 30) {
+  const da = isoGiorno(giorniFa(giorni - 1));
+  const righe = (d.aiPagamento || []).filter((r) => r.giorno >= da);
+  const di = (voce) => righe.filter((r) => r.voce === voce);
+  const modelli = [...new Set(di('modello').map((r) => r.modello))].sort();
+  const giorniTutti = [...new Set(righe.filter((r) => r.voce !== 'periodo').map((r) => r.giorno))].sort();
+  const ultimaLettura = (d.aiPagamento || []).filter((r) => r.voce === 'periodo').map((r) => r.giorno).sort().pop();
+  const periodo = (d.aiPagamento || []).filter((r) => r.voce === 'periodo' && r.giorno === ultimaLettura);
+  const somma = (rr, k) => rr.reduce((s, r) => s + Number(r[k]), 0);
+  return { giorni: giorniTutti, modelli, spesa: di('spesa'), perModello: di('modello'), ricariche: di('ricarica'), periodo, somma };
+}
 function paginaPagamento(d) {
+  const q = quadroPagamento(d);
+  const tutti = q.periodo.find((r) => !r.modello);
+  const spesaTot = q.somma(q.spesa, 'euro');
+  const tessere = `<div class="tessere">
+    ${tessera('Ricariche, 30 giorni', numero(q.somma(q.ricariche, 'richieste')), q.ricariche.length ? `${euro(q.somma(q.ricariche, 'euro'))} pagati` : 'nessuna')}
+    ${tessera('Persone che la usano', tutti ? numero(tutti.persone) : '–', 'diverse, ultimi 60 giorni')}
+    ${tessera('Risposte, 30 giorni', numero(q.somma(q.spesa, 'richieste')), `${numero(q.spesa.length)} giorni con uso`)}
+    ${tessera('Spesa modelli, 30 giorni', q.spesa.length ? euro(spesaTot) : '–', 'quanto costa a noi')}</div>`;
+  const leg = q.modelli.length
+    ? legenda(q.modelli.map((m, i) => [esc(nomeModello(m)), css(COLORI_MODELLI[i % COLORI_MODELLI.length])]))
+    : legenda([['Modello non segnato', '#9a9a9a']]);
+  const primaDel22 = q.spesa.some((r) => r.giorno < '2026-12-22');
+  const legTutta = q.modelli.length && primaDel22 ? legenda([...q.modelli.map((m, i) => [esc(nomeModello(m)), css(COLORI_MODELLI[i % COLORI_MODELLI.length])]), ['Modello non segnato', '#9a9a9a']]) : leg;
+  const grafico = graficoCorto('pagamento', 'Spesa AI a pagamento per giorno', 'Per modello, ultimi 30 giorni',
+    q.spesa.length ? euro(spesaTot) : '–',
+    q.modelli.length ? 'I modelli si contano dal 22/12: prima c\'è solo il totale. Tocca per i numeri.' : 'Il modello si conta dal 22/12: per ora c\'è solo il totale del giorno.',
+    legTutta, 'Ogni colonna è un giorno: quanto è costato a noi rispondere a chi usa l\'AI a pagamento, diviso per modello. Prima del 22/12 il server non segnava il modello, quindi quei giorni sono in grigio come «modello non segnato».');
+  const persone = graficoCorto('pagamento-persone', 'Persone al giorno', 'Quante persone diverse hanno usato l\'AI a pagamento',
+    q.spesa.length ? numero(Math.max(...q.spesa.map((r) => r.persone))) : '–', 'Il numero grande è il giorno con più persone.', '',
+    'Ogni colonna è un giorno: le persone diverse che quel giorno hanno avuto almeno una risposta dall\'AI a pagamento.');
+  const tabModelli = q.periodo.filter((r) => r.modello).sort((a, b) => b.euro - a.euro);
+  const modelli = `<section class="scheda"><h2>Modelli usati</h2><p class="sotto">Ultimi 60 giorni, dal 22/12${q.periodo.length ? `, letto il ${giorno(q.periodo[0].giorno)}` : ''}</p>
+    ${tabModelli.length ? tabella([['Modello'], ['Persone', 1], ['Risposte', 1], ['Spesa', 1], ['A risposta', 1]],
+      tabModelli.map((r) => [esc(nomeModello(r.modello)), numero(r.persone), numero(r.richieste), euro(Number(r.euro)), r.richieste ? fmtEuroPiccoli.format(r.euro / r.richieste) : '–']))
+      : '<p class="vuoto">Ancora nessuna risposta a pagamento con il modello segnato.</p>'}</section>`;
+  const ric = `<section class="scheda"><h2>Ricariche</h2><p class="sotto">App Store e Play, prezzo pagato (senza il benvenuto)</p>
+    ${q.ricariche.length ? tabella([['Giorno'], ['Ricariche', 1], ['Persone', 1], ['Pagato', 1]],
+      [...q.ricariche].reverse().map((r) => [giorno(r.giorno), numero(r.richieste), numero(r.persone), euro(Number(r.euro))]))
+      : '<p class="vuoto">Nessuna ricarica negli ultimi 30 giorni.</p>'}</section>`;
   const giri = d.scout || [];
   const conApp = giri.find((g) => g.dati?.app);
   const app = conApp?.dati.app;
   const inUso = app ? `<section class="scheda"><h2>Nell'app oggi</h2><p class="sotto">Letto dai file dell'app ${fa(conApp.alle)}</p>
       ${tabella([['Fascia'], ['Modello']], (app.a_pagamento || []).map((m) => [esc(m.nome || m.id) + (m.id === app.predefinito ? ' <span class="quando">(di base)</span>' : ''), `<code>${esc(m.id)}</code>`]))}</section>`
     : '';
-  return `<div class="schede-corte">${schedaGiroScout(giriScout(d, 'pagamento'), 'pagamento')}</div><div class="griglia" style="margin-top:12px">${inUso}</div>`;
+  return `${tessere}<div class="schede-corte" style="margin-top:12px">${grafico}${persone}${schedaGiroScout(giriScout(d, 'pagamento'), 'pagamento')}</div>
+    <div class="griglia" style="margin-top:12px">${modelli}${ric}${inUso}</div>`;
+}
+function disegnaPagamento(d) {
+  const q = quadroPagamento(d);
+  const el = document.getElementById('g-pagamento');
+  if (el && q.giorni.length) {
+    const serie = q.modelli.map((m, i) => ({ nome: nomeModello(m), colore: css(COLORI_MODELLI[i % COLORI_MODELLI.length]),
+      valori: q.giorni.map((g) => +q.somma(q.perModello.filter((r) => r.giorno === g && r.modello === m), 'euro').toFixed(4)) }));
+    // La parte del giorno senza modello segnato (prima del 22/12): il totale meno i modelli.
+    const senza = q.giorni.map((g) => +Math.max(0, q.somma(q.spesa.filter((r) => r.giorno === g), 'euro')
+      - q.somma(q.perModello.filter((r) => r.giorno === g), 'euro')).toFixed(4));
+    if (senza.some((v) => v > 0.00005)) serie.push({ nome: 'Modello non segnato', colore: '#9a9a9a', valori: senza });
+    pile(el, q.giorni, serie, (v) => fmtEuroPiccoli.format(v));
+    tabelle.pagamento = () => tabella([['Giorno'], ['Persone', 1], ['Risposte', 1], ['Spesa', 1]],
+      [...q.spesa].reverse().map((r) => [giorno(r.giorno), numero(r.persone), numero(r.richieste), euro(Number(r.euro))]));
+  }
+  const ep = document.getElementById('g-pagamento-persone');
+  if (ep && q.spesa.length) {
+    pile(ep, q.spesa.map((r) => r.giorno), [{ nome: 'Persone', colore: css('app'), valori: q.spesa.map((r) => r.persone) }]);
+    tabelle['pagamento-persone'] = () => tabella([['Giorno'], ['Persone', 1]], [...q.spesa].reverse().map((r) => [giorno(r.giorno), numero(r.persone)]));
+  }
 }
 
 function paginaSistema(d) {
@@ -1880,7 +1958,7 @@ let sb = null;
 const PAGINE = { oggi: paginaOggi, uscite: paginaCoda, fatti: paginaVideo, risultati: paginaRisultati, app: paginaApp, utenti: paginaUtenti, social: paginaSocial,
   resoconti: paginaResoconti, esperimenti: paginaEsperimenti, decisioni: paginaDecisioni, gratuita: paginaGratuita, pagamento: paginaPagamento,
   commenti: paginaCommenti, richieste: paginaRichieste, sistema: paginaSistema, problemi: paginaProblemi };
-const DISEGNI = { app: disegnaApp, social: disegnaSocial, risultati: disegnaRisultati, gratuita: disegnaGratuita };
+const DISEGNI = { app: disegnaApp, social: disegnaSocial, risultati: disegnaRisultati, gratuita: disegnaGratuita, pagamento: disegnaPagamento };
 
 // I segni rossi sulla barra: quello che aspetta una persona (domande del Direttore e avvisi gravi; i commenti delicati
 // degli ultimi 3 giorni: gli altri escono da soli dal 25/11).
